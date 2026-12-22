@@ -136,6 +136,32 @@
   @keyframes santa-drop { from { transform: translateY(-110vh); } 80% { transform: translateY(8px); } to { transform: translateY(0); } }
   .santa-bubble.gone { visibility: hidden; }
   @media (prefers-reduced-motion: reduce) { .santa-sprite { animation: none; } }
+  /* Christmas Day: everyone gathers round the tree and Santa says Merry Christmas */
+  .xmas-btn { display: inline-block; margin: 8px auto 4px; animation: xmas-bob 1.4s steps(2) infinite; }
+  @keyframes xmas-bob { 50% { transform: translateY(-4px); } }
+  .xmas { position: fixed; inset: 0; z-index: 40; background: #0a1230; overflow: hidden; transition: opacity 1.2s; cursor: pointer; }
+  .xmas.fade { opacity: 0; }
+  #xmasCanvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); image-rendering: pixelated; }
+  .xmas-top { position: absolute; top: 8px; right: 8px; display: flex; gap: 8px; z-index: 2; }
+  .xmas-top .btn { margin: 0; font-size: 10px; padding: 10px 12px; }
+  .xmas-bubble { position: absolute; left: 50%; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); z-index: 1;
+                 background: var(--paper); color: var(--ink); border: 4px solid var(--ink); padding: 12px 16px 8px; box-shadow: 8px 8px 0 rgba(0,0,0,.4); }
+  .xmas-bubble::after { content: ''; position: absolute; left: var(--tail, 50%); bottom: -16px; margin-left: -8px; border: 8px solid transparent; border-top-color: var(--ink); }
+  .xmas-bubble p { margin: 0; min-height: 2.4em; font-size: 24px; }
+  .xmas-hint { text-align: right; font-size: 18px; color: #6b6f8d; }
+  .xmas-title { position: absolute; left: 0; right: 0; text-align: center; padding: 0 12px; z-index: 1; animation: xmas-in 1.6s ease-out both; }
+  .xmas-title b { display: block; font-family: 'Press Start 2P', monospace; font-weight: normal; font-size: clamp(20px, 6.5vw, 44px); line-height: 1.4;
+                  color: var(--gold); text-shadow: 3px 3px 0 var(--red-d), 6px 6px 0 #000; }
+  .xmas-title span { display: block; margin-top: 8px; font-size: clamp(22px, 5vw, 30px); color: #fff; text-shadow: 2px 2px 0 #000; }
+  .xmas-end { display: flex; justify-content: center; gap: 12px; margin-top: 14px; }
+  .xmas-end .btn { margin: 0; }
+  @keyframes xmas-in { from { opacity: 0; transform: translateY(12px) scale(.9); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .xmas-btn, .xmas-title { animation: none; } }
+  @media (max-height: 500px) {                          /* phones held sideways: less sky, so keep the words compact */
+    .xmas-title b { font-size: 22px; } .xmas-title span { font-size: 20px; margin-top: 2px; }
+    .xmas-end { margin-top: 8px; } .xmas-end .btn { font-size: 10px; padding: 10px 12px; }
+    .xmas-bubble { padding: 8px 12px 4px; } .xmas-bubble p { font-size: 21px; min-height: 0; } .xmas-hint { font-size: 16px; }
+  }
   .setup { background: #fff3cd; color: #5a4300; padding: 12px; border: 4px solid #5a4300; margin: 18px 6px; }
 </style>
 </head>
@@ -147,6 +173,7 @@
   <p class="sub">Merry Christmas, everyone!</p>
   <p class="countdown-title" id="countdownTitle"></p>
   <div class="countdown" id="countdown"></div>
+  <div class="centre"><button class="btn green xmas-btn hidden" id="xmasBtn">🎄 Press for a Christmas surprise!</button></div>
   <div class="hero">
     <canvas class="sprite" data-sprite="gift" data-scale="5"></canvas>
     <canvas class="sprite" data-sprite="tree" data-scale="9"></canvas>
@@ -236,6 +263,19 @@
       </div>
     </div>
     <canvas class="sprite santa-sprite" id="santaSprite"></canvas>
+  </div>
+</div>
+
+<div class="xmas hidden" id="xmas" role="dialog" aria-modal="true" aria-label="A Christmas message from Santa">
+  <canvas id="xmasCanvas"></canvas>
+  <div class="xmas-top">
+    <button class="btn ghost" id="xmasSnd" aria-label="Sound">♫ on</button>
+    <button class="btn ghost" id="xmasX" aria-label="Close">✕</button>
+  </div>
+  <div class="xmas-bubble hidden" id="xmasBubble"><p id="xmasText" aria-live="polite"></p><div class="xmas-hint">tap to continue ▸</div></div>
+  <div class="xmas-title hidden" id="xmasTitle">
+    <b>Merry Christmas!</b><span>Love from Santa ♥ See you next year!</span>
+    <div class="xmas-end"><button class="btn ghost" id="xmasAgain">Watch again</button><button class="btn" id="xmasClose">Close</button></div>
   </div>
 </div>
 
@@ -804,6 +844,312 @@
     $('santaSkip').onclick = e => { e.stopPropagation(); finish(); };
     document.addEventListener('keydown', onKey);
     setTimeout(() => { advance(); next.focus(); }, reduce ? 0 : 900);   // start talking once he has landed
+  }
+
+  /* ---------- Christmas Day: the family gathers round the tree, the lights come on, Santa says Merry Christmas ---------- */
+  const XMAS_PREVIEW = new URLSearchParams(location.search).has('christmas');   // ?christmas shows the button on any day
+  const isChristmas = () => { const d = new Date(); return d.getMonth() === 11 && d.getDate() === 25; };
+  (function xmasButton() {
+    const tick = () => $('xmasBtn').classList.toggle('hidden', !(isChristmas() || XMAS_PREVIEW));
+    tick(); setInterval(tick, 30000);
+    $('xmasBtn').onclick = e => { e.stopPropagation(); christmasScene(); };
+  })();
+
+  // the soundtrack: an original, slow music-box waltz (3/4) with soft chords and twinkles
+  const LULLABY = {
+    bpm: 72,
+    melody: `E5:1 G5:1 C6:1 | B5:1.5 A5:.5 E5:1 | F5:1 A5:1 C6:1 | G5:3 |
+             A5:1 C6:1 F6:1 | E6:1.5 D6:.5 C6:1 | D6:1 A5:1 F5:1 | G5:2 R:1 |
+             E5:1 G5:1 C6:1 | B5:1.5 G5:.5 E5:1 | A5:1 C6:1 E6:1 | D6:2 C6:1 |
+             C6:1 A5:1 F5:1 | B5:1 D6:1 G5:1 | C6:3 | R:3 |
+             A4:1 C5:1 E5:1 | G5:1.5 E5:.5 B4:1 | A4:1 C5:1 F5:1 | E5:3 |
+             F5:1 E5:1 D5:1 | D5:1.5 B4:.5 G4:1 | C5:1 A4:1 C5:1 | B4:1 D5:1 F5:1`,
+    chords: 'C Am F C F C Dm G C Em Am F F G C C Am Em F C Dm G F G'
+  };
+  const TRIAD = { C: 'CEG', Am: 'ACE', F: 'FAC', G: 'GBD', Em: 'EGB', Dm: 'DFA' };
+  function lullaby() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return { chime() {}, mute() {}, stop() {} };
+    const ctx = new AC(), out = ctx.createGain(), bus = ctx.createGain(), rev = ctx.createGain();
+    out.gain.setValueAtTime(0, ctx.currentTime); out.gain.linearRampToValueAtTime(.9, ctx.currentTime + 2.5);
+    out.connect(ctx.destination); bus.connect(out); bus.connect(rev); rev.gain.value = .4;
+    [[.29, .4], [.47, .32]].forEach(([d, f]) => {         // two soft echoes make it dreamy
+      const dl = ctx.createDelay(1), fb = ctx.createGain(), lp = ctx.createBiquadFilter();
+      dl.delayTime.value = d; fb.gain.value = f; lp.type = 'lowpass'; lp.frequency.value = 2800;
+      rev.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(out);
+    });
+    function box(f, at, v, len = 2.6) {                   // a music-box tine: quick ping, long gentle fade
+      [[1, 1], [2, .2], [3.98, .05]].forEach(([m, g0]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f * m;
+        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v * g0, at + .006);
+        g.gain.exponentialRampToValueAtTime(.0001, at + len / Math.sqrt(m));
+        o.connect(g); g.connect(bus); o.start(at); o.stop(at + len + .05);
+      });
+    }
+    function pad(fs, at, dur) {                           // warm, slow chord underneath
+      fs.forEach(f => {
+        const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+        o.type = 'triangle'; o.frequency.value = f; lp.type = 'lowpass'; lp.frequency.value = 900;
+        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.02, at + dur * .45); g.gain.linearRampToValueAtTime(0, at + dur + .7);
+        o.connect(lp); lp.connect(g); g.connect(bus); o.start(at); o.stop(at + dur + .8);
+      });
+    }
+    function bass(f, at) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.12, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + 2.2);
+      o.connect(g); g.connect(bus); o.start(at); o.stop(at + 2.3);
+    }
+    const spb = 60 / LULLABY.bpm, ev = [], chords = LULLABY.chords.split(/\s+/);
+    let beats = 0;
+    LULLABY.melody.split('|').map(b => b.trim().split(/\s+/).filter(Boolean)).forEach((bar, i) => {
+      const t0 = beats, tri = [...TRIAD[chords[i]]], tone = (n, o) => freq(n + o);
+      bar.forEach(tok => { const [n, d] = tok.split(':'); if (n !== 'R') ev.push({ t: beats, k: 'mel', f: freq(n) }); beats += +d; });
+      ev.push({ t: t0, k: 'bass', f: tone(tri[0], 'CDEF'.includes(tri[0]) ? 3 : 2) }, { t: t0, k: 'pad', fs: tri.map(n => tone(n, 4)) });
+      ev.push({ t: t0 + 1, k: 'acc', fs: [tone(tri[1], 4), tone(tri[2], 4)] }, { t: t0 + 2, k: 'acc', fs: [tone(tri[1], 4), tone(tri[2], 4)] });
+      if (i % 2) ev.push({ t: t0 + 2.5, k: 'twinkle', f: tone(tri[i % 3], 6) });
+    });
+    ev.sort((a, b) => a.t - b.t);
+    let start = ctx.currentTime + .4, idx = 0;
+    const timer = setInterval(() => {                     // look-ahead scheduler, loops forever
+      for (;;) {
+        const at = start + (idx < ev.length ? ev[idx].t : beats) * spb;
+        if (at > ctx.currentTime + .5) break;
+        if (idx === ev.length) { start += beats * spb; idx = 0; continue; }
+        const e = ev[idx++];
+        if (e.k === 'mel') box(e.f, at, .16);
+        else if (e.k === 'bass') bass(e.f, at);
+        else if (e.k === 'pad') pad(e.fs, at, 3 * spb);
+        else if (e.k === 'acc') e.fs.forEach(f => box(f, at, .03, 1.3));
+        else box(e.f, at, .028, 1.8);
+      }
+    }, 80);
+    const fade = (to, s) => { const n = ctx.currentTime; out.gain.cancelScheduledValues(n); out.gain.setValueAtTime(out.gain.value, n); out.gain.linearRampToValueAtTime(to, n + s); };
+    return {
+      chime() { const n = ctx.currentTime + .05; ['C5', 'E5', 'G5', 'C6', 'E6', 'G6', 'C7'].forEach((x, k) => box(freq(x), n + k * .09, .08, 2.4)); },
+      mute(m) { fade(m ? 0 : .9, .3); },
+      stop() { clearInterval(timer); fade(0, 1.2); setTimeout(() => ctx.close(), 1500); }
+    };
+  }
+
+  function christmasScene() {
+    const box = $('xmas'), cv = $('xmasCanvas'), c = cv.getContext('2d');
+    const bubble = $('xmasBubble'), text = $('xmasText'), title = $('xmasTitle');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const musicWasOn = music.on; if (musicWasOn) music.stop();
+    const tune = lullaby(); let muted = false;
+    $('xmasSnd').textContent = '♫ on';
+
+    // sprites, one art pixel per canvas pixel; the whole scene is drawn small and scaled up crisp
+    const blank = (w, h) => { const k = document.createElement('canvas'); k.width = w; k.height = h; return k; };
+    const flip = src => { const k = blank(src.width, src.height), x = k.getContext('2d'); x.scale(-1, 1); x.drawImage(src, -src.width, 0); return k; };
+    const sprite = g => { const k = blank(CW, CH); paint(k, g, 1); return k; };
+    const folk = Object.keys(PEOPLE).map(n => {
+      const p = PEOPLE[n], f = [charGrid(p, 0, null, true), charGrid(p, 1, null, true), charGrid(p, 0, 'wave1', true), charGrid(p, 0, 'wave2', true)].map(sprite);
+      return { n, p, kid: KIDS.includes(n), f, fm: f.map(flip), x: 0, y: 0, tx: 0, ty: 0, dir: 1, delay: 0, done: false, ph: Math.random() * 6 };
+    });
+    const santa = [0, 1, 2].map(w => { const k = document.createElement('canvas'); paintArt(k, SANTA_ART, 1, w); return k; });
+    const gifts = ['gift', 'gift2'].map(n => { const k = document.createElement('canvas'); k.dataset.sprite = n; k.dataset.scale = 1; drawSprite(k); return k; });
+    const HEART = ['.r.r.', 'rrrrr', '.rrr.', '..r..'];
+    const LIGHTS = ['#ff4d5e', '#ffd23f', '#6fdc8c', '#7ec8ff', '#ff9f1c', '#ff8fd0'];
+    const stars = Array.from({ length: 80 }, () => ({ x: Math.random(), y: Math.random(), p: Math.random() * 6, big: Math.random() < .15 }));
+
+    let W, H, S, gy, T, cx, sx;
+    const tree = SPRITES.tree;
+    function layout() {
+      const portrait = innerHeight > innerWidth;
+      S = Math.max(2, Math.min(Math.round(innerWidth / (portrait ? 130 : 240)), Math.floor(innerHeight / 110)));
+      W = Math.ceil(innerWidth / S); H = Math.ceil(innerHeight / S);
+      cv.width = W; cv.height = H; cv.style.width = W * S + 'px'; cv.style.height = H * S + 'px';
+      gy = Math.min(H - 50, Math.round(H * .7)); T = H >= 150 ? 3 : 2; cx = Math.round(W / 2);   // tall phones: lift the scene off the bottom
+      sx = cx + Math.ceil(13 * T / 2) + 2;                // Santa stands just right of the tree
+      // three rows in front of the tree: five grown-ups, five more (staggered), then the children
+      const sp = Math.min(30, Math.floor((W - 16) / 5));
+      let a = 0;
+      folk.forEach(f => {
+        const row = f.kid ? 2 : a < 5 ? 0 : 1, col = f.kid ? KIDS.indexOf(f.n) : a++ % 5;
+        f.ty = gy + 20 + row * 12;
+        f.tx = Math.max(2, Math.min(W - CW - 2, Math.round(cx - CW / 2 + (col - 2) * sp + (row === 1 ? sp / 2 : 0))));
+        if (f.done) { f.x = f.tx; } f.y = f.ty;
+      });
+      flakes = Array.from({ length: Math.round(W * H / 260) }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 4 + Math.random() * 7, big: Math.random() < .2, p: Math.random() * 6 }));
+    }
+    let flakes = [], sparks = [], hearts = [], shooting = null;
+    layout();
+    // walk in from whichever side is nearer their spot, one after another (Axel crawls, so he sets off first)
+    const order = folk.map((f, i) => i).sort(() => Math.random() - .5);
+    const SPEED = { young: 1, mid: .95, old: .7, kid: 1.05, small: 1, toddler: .8, baby: .55 };
+    order.forEach((i, k) => {
+      const f = folk[i], left = f.tx + CW / 2 < cx;
+      f.x = left ? -CW - 2 : W + 2; f.dir = left ? 1 : -1;
+      f.delay = f.p.age === 'baby' ? 0 : .8 + k * .45;
+      f.v = W / 7 * SPEED[f.p.age];
+      if (reduce) { f.x = f.tx; f.done = true; }
+    });
+
+    let raf = 0, timers = [], typing = null, line = -1, talking = false, ended = false, closed = false;
+    let arrivedAt = reduce ? 0 : null, lightAt = reduce ? 0 : Infinity, lit = reduce ? 1 : 0, santaWave = false;
+    const t0 = performance.now(); let last = t0;
+    const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+    const lines = [
+      'Ho ho ho! Merry Christmas, Lowry family!',
+      'Thank you for being such wonderful Secret Santas. My elves loved reading every one of your wish lists.',
+      'Lily, Hamish, Florence, Nora and Axel... I hear you have all been very, very good this year!',
+      'I hope today is full of laughter, cosy jumpers and far too much chocolate.',
+      "I'm already looking forward to doing it all again next year. Until then... Ho ho ho!"
+    ];
+    const topRoom = () => innerWidth >= 640 ? 8 : 56;   // narrow screens: stay clear of the sound and close buttons
+    function placeBubble() {
+      const r = cv.getBoundingClientRect(), hx = r.left + (sx + 8) * S, hy = r.top + Math.min(gy + 1 - 20, gy - tree.length * T - 6) * S;
+      bubble.style.top = Math.max(topRoom(), hy - 22 - bubble.offsetHeight) + 'px';   // above the tree, tail pointing down at Santa
+      const b = bubble.getBoundingClientRect();
+      bubble.style.setProperty('--tail', Math.max(20, Math.min(b.width - 20, hx - b.left)) + 'px');
+    }
+    function say() {
+      clearInterval(typing); typing = null;
+      const msg = lines[line]; let n = 0;
+      bubble.classList.remove('hidden'); santaWave = true;
+      text.textContent = msg; placeBubble();          // size the bubble for the whole line first, then type it out
+      const hold = () => { santaWave = false; later(next, 2600 + msg.length * 32); };
+      if (reduce) return hold();
+      text.textContent = '';
+      typing = setInterval(() => { text.textContent = msg.slice(0, ++n); if (n >= msg.length) { clearInterval(typing); typing = null; hold(); } }, 42);
+    }
+    function next() {
+      if (closed || ended) return;
+      timers.forEach(clearTimeout); timers = [];
+      if (typing) { clearInterval(typing); typing = null; text.textContent = lines[line]; santaWave = false; later(next, 2600 + lines[line].length * 32); return; }
+      if (++line < lines.length) return say();
+      ended = true; bubble.classList.add('hidden'); santaWave = true;
+      const r = cv.getBoundingClientRect(), treeTop = r.top + (gy - tree.length * T) * S;
+      title.classList.remove('hidden');
+      title.style.top = Math.max(topRoom(), Math.min(treeTop / 2 - title.offsetHeight / 2, treeTop - title.offsetHeight - 6)) + 'px';
+      $('xmasClose').focus();
+    }
+
+    function update(t, dt) {
+      folk.forEach(f => {
+        if (f.done || t < f.delay) return;
+        f.x += f.dir * f.v * dt;
+        if ((f.dir > 0 && f.x >= f.tx) || (f.dir < 0 && f.x <= f.tx)) { f.x = f.tx; f.done = true; f.dir = f.tx + CW / 2 < cx ? 1 : -1; }
+      });
+      if (arrivedAt === null && (folk.every(f => f.done) || t > 25)) {
+        folk.forEach(f => { f.x = f.tx; f.done = true; });
+        arrivedAt = t; lightAt = t + .8;
+      }
+      if (lit < 1 && t >= lightAt) {
+        if (lit === 0) {                                  // the big moment: lights on, star bursts, chime
+          tune.chime();
+          const top = gy - tree.length * T;
+          for (let k = 0; k < 46; k++) { const a = Math.random() * 6.28, v = 8 + Math.random() * 26; sparks.push({ x: cx, y: top + T, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 6, life: 1.2 + Math.random(), c: Math.random() < .6 ? '#ffd23f' : '#ffffff' }); }
+        }
+        lit = Math.min(1, (t - lightAt) / 1.8);
+      }
+      if (!talking && lit >= 1 && t >= lightAt + 2.6) { talking = true; next(); }
+      flakes.forEach(f => { f.y += f.v * dt; f.x += Math.sin(t + f.p) * 3 * dt; if (f.y > H) { f.y = -2; f.x = Math.random() * W; } });
+      sparks = sparks.filter(p => (p.life -= dt) > 0); sparks.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 14 * dt; p.vx *= .985; });
+      hearts = hearts.filter(h => (h.life -= dt) > 0); hearts.forEach(h => { h.y -= 7 * dt; h.x += Math.sin(t * 2 + h.p) * 4 * dt; });
+      if (talking && Math.random() < (ended ? 3 : 1.2) * dt) {   // little hearts float up from the family
+        const f = folk[Math.floor(Math.random() * folk.length)];
+        hearts.push({ x: f.x + 4, y: f.y - 18, life: 2.6, p: Math.random() * 6, c: Math.random() < .5 ? '#ff4d5e' : '#ff8fd0' });
+      }
+      if (ended && !shooting && Math.random() < .35 * dt) shooting = { x: W * (.5 + Math.random() * .5), y: 4 + Math.random() * (gy * .3), life: .9 };
+      if (shooting && (shooting.life -= dt) <= 0) shooting = null;
+    }
+
+    function glow(x, y, r, col) {
+      const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,216,138,0)');
+      c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    function px(x, y, w, h, col, a = 1) { c.globalAlpha = a; c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); c.globalAlpha = 1; }
+    function draw(t) {
+      const bands = ['#0a1230', '#0c1636', '#0f1a3e', '#121f48', '#162552', '#1b2c5e', '#21346b'];
+      const bh = Math.ceil((gy + 4) / bands.length);
+      bands.forEach((col, i) => px(0, i * bh, W, bh + 1, col));
+      px(0, gy, W, H - gy, '#21346b');
+      stars.forEach(s => {
+        const a = .5 + .5 * Math.sin(t * 1.7 + s.p), x = s.x * W, y = s.y * (gy - 26);
+        if (a < .12) return;
+        px(x, y, 1, 1, '#ffffff', a);
+        if (s.big && a > .75) { px(x - 1, y, 3, 1, '#ffffff', a * .45); px(x, y - 1, 1, 3, '#ffffff', a * .45); }
+      });
+      // moon
+      const mx = Math.round(W * .18), my = 16;
+      for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) {
+        const d = x * x + y * y;
+        if (d <= 36) px(mx + x, my + y, 1, 1, d > 26 ? '#e9dca9' : '#fff4c9');
+        else if (d <= 64) px(mx + x, my + y, 1, 1, '#fff4c9', .07);
+      }
+      px(mx - 2, my - 1, 2, 2, '#e9dca9'); px(mx + 2, my + 2, 1, 1, '#e9dca9');
+      if (shooting) { const k = 1 - shooting.life / .9; for (let j = 0; j < 8; j++) px(shooting.x - k * 60 + j, shooting.y + k * 22 - j * .37, 1, 1, '#ffffff', (1 - j / 8) * (1 - k)); }
+      // far snowy hills, then the ground
+      for (let x = 0; x < W; x++) {
+        const h = 9 + Math.round(5 * Math.sin(x / 19) + 3 * Math.sin(x / 7 + 1));
+        px(x, gy - h, 1, h + 2, '#2c4381'); px(x, gy - h, 1, 1, '#8fa8de');
+      }
+      for (let x = 0; x < W; x++) { const b = Math.sin(x / 11) > .55 ? 1 : 0; px(x, gy - 3 - b, 1, H, '#e8f0ff'); }
+      for (let y = gy + 6; y < H; y += 7) for (let x = (y * 3) % 9; x < W; x += 9) px(x, y, 2, 1, '#c8d6f2');
+      // the tree: lights switch on from the bottom up, then twinkle
+      const tx0 = cx - Math.floor(13 * T / 2), ty0 = gy - tree.length * T;
+      if (lit > 0) glow(cx, ty0 + tree.length * T * .55, tree.length * T * .9, `rgba(255,216,138,${.22 * lit})`);   // warm glow behind the tree
+      tree.forEach((row, y) => [...row].forEach((ch, x) => {
+        let col = PAL[ch]; if (!col) return;
+        const on = lit * tree.length > tree.length - 1 - y;
+        if (ch === 'r' || ch === 'o') col = on ? LIGHTS[(x * 7 + y * 3 + Math.floor(t * 2.2)) % LIGHTS.length] : '#4a3346';
+        if (ch === 'y') col = on ? '#ffd23f' : '#7d6f3c';
+        px(tx0 + x * T, ty0 + y * T, T, T, col);
+        if (on && (ch === 'r' || ch === 'o')) px(tx0 + x * T - 1, ty0 + y * T - 1, T + 2, T + 2, col, .25);
+      }));
+      if (lit >= 1) {                                     // the star shines
+        const scx = tx0 + 6 * T + T / 2, scy = ty0 + T, g = 4 + Math.round(2 * Math.sin(t * 3));
+        px(scx - g, scy, g * 2, 1, '#fff6c2', .8); px(scx, scy - g, 1, g * 2, '#fff6c2', .8);
+        glow(scx, scy, 9, `rgba(255,226,120,${.35 + .15 * Math.sin(t * 3)})`);
+      }
+      c.drawImage(gifts[0], Math.round(cx - 1.5 * T - 12), gy - 8);
+      c.drawImage(gifts[1], Math.round(cx + 1.5 * T + 1), gy - 8);
+      c.drawImage(santa[santaWave ? 1 + (Math.floor(t * 3.6) % 2) : ended ? 1 + (Math.floor(t * 2) % 2) : 0], sx, gy + 1 - 20);
+      // the family, back row first
+      [...folk].sort((a, b) => a.y - b.y).forEach(f => {
+        const walking = !f.done && t >= f.delay;
+        let fr = walking ? Math.floor(t * 4.5 + f.ph) % 2 : 0, hop = 0;
+        if (talking && f.done) {
+          if (f.kid) hop = Math.sin(t * 5 + f.ph) > .7 ? 1 : 0;
+          else if (Math.sin(t * 1.3 + f.ph) > (ended ? -.3 : .2)) fr = 2 + (Math.floor(t * 3.4 + f.ph) % 2);
+        }
+        const img = (f.dir < 0 ? f.fm : f.f)[fr];
+        c.drawImage(img, Math.round(f.x), f.y - CH - hop);
+      });
+      hearts.forEach(h => HEART.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === 'r') px(h.x + x, h.y + y, 1, 1, h.c, Math.min(1, h.life)); })));
+      sparks.forEach(p => px(p.x, p.y, 1, 1, p.c, Math.min(1, p.life)));
+      flakes.forEach(f => px(f.x, f.y, f.big ? 2 : 1, f.big ? 2 : 1, '#ffffff', .85));
+    }
+
+    function frame(now) {
+      const t = (now - t0) / 1000, dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+      update(t, dt); draw(t);
+      raf = requestAnimationFrame(frame);
+    }
+    function close(again) {
+      if (closed) return; closed = true;
+      cancelAnimationFrame(raf); clearInterval(typing); timers.forEach(clearTimeout);
+      tune.stop(); removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey);
+      box.classList.add('fade');
+      setTimeout(() => {
+        box.classList.add('hidden'); box.classList.remove('fade'); bubble.classList.add('hidden'); title.classList.add('hidden');
+        if (again) christmasScene(); else if (musicWasOn) music.start();
+      }, again ? 700 : 1200);
+    }
+    const onResize = () => { layout(); if (!bubble.classList.contains('hidden')) placeBubble(); };
+    const onKey = e => { if (e.key === 'Escape') close(); else if ((e.key === 'Enter' || e.key === ' ') && talking && !ended) { e.preventDefault(); next(); } };
+    box.onclick = () => { if (talking && !ended) next(); };
+    $('xmasX').onclick = $('xmasClose').onclick = e => { e.stopPropagation(); close(); };
+    $('xmasAgain').onclick = e => { e.stopPropagation(); close(true); };
+    $('xmasSnd').onclick = e => { e.stopPropagation(); muted = !muted; tune.mute(muted); $('xmasSnd').textContent = muted ? '♫ off' : '♫ on'; };
+    addEventListener('resize', onResize); document.addEventListener('keydown', onKey);
+    box.classList.remove('hidden', 'fade');
+    raf = requestAnimationFrame(frame);
   }
 
   /* ---------- api ---------- */
