@@ -869,7 +869,7 @@
   const TRIAD = { C: 'CEG', Am: 'ACE', F: 'FAC', G: 'GBD', Em: 'EGB', Dm: 'DFA' };
   function lullaby() {
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return { chime() {}, mute() {}, stop() {} };
+    if (!AC) return { chime() {}, twinkle() {}, mute() {}, stop() {} };
     const ctx = new AC(), out = ctx.createGain(), bus = ctx.createGain(), rev = ctx.createGain();
     out.gain.setValueAtTime(0, ctx.currentTime); out.gain.linearRampToValueAtTime(.9, ctx.currentTime + 2.5);
     out.connect(ctx.destination); bus.connect(out); bus.connect(rev); rev.gain.value = .4;
@@ -928,6 +928,7 @@
     const fade = (to, s) => { const n = ctx.currentTime; out.gain.cancelScheduledValues(n); out.gain.setValueAtTime(out.gain.value, n); out.gain.linearRampToValueAtTime(to, n + s); };
     return {
       chime() { const n = ctx.currentTime + .05; ['C5', 'E5', 'G5', 'C6', 'E6', 'G6', 'C7'].forEach((x, k) => box(freq(x), n + k * .09, .08, 2.4)); },
+      twinkle() { const n = ctx.currentTime + .02, x = ['C6', 'D6', 'E6', 'G6', 'A6', 'C7'][Math.floor(Math.random() * 6)]; box(freq(x), n, .05, 2); box(freq(x) * 1.5, n + .07, .025, 1.6); },
       mute(m) { fade(m ? 0 : .9, .3); },
       stop() { clearInterval(timer); fade(0, 1.2); setTimeout(() => ctx.close(), 1500); }
     };
@@ -950,6 +951,8 @@
       return { n, p, kid: KIDS.includes(n), f, fm: f.map(flip), x: 0, y: 0, tx: 0, ty: 0, dir: 1, delay: 0, done: false, ph: Math.random() * 6 };
     });
     const santa = [0, 1, 2].map(w => { const k = document.createElement('canvas'); paintArt(k, SANTA_ART, 1, w); return k; });
+    const sleigh = document.createElement('canvas'); paintArt(sleigh, SLEIGH_ART, 1);
+    const FIREWORK = ['#ff4d5e', '#ffd23f', '#6fdc8c', '#7ec8ff', '#ff8fd0', '#c49bff', '#ffffff'];
     const gifts = ['gift', 'gift2'].map(n => { const k = document.createElement('canvas'); k.dataset.sprite = n; k.dataset.scale = 1; drawSprite(k); return k; });
     const HEART = ['.r.r.', 'rrrrr', '.rrr.', '..r..'];
     const LIGHTS = ['#ff4d5e', '#ffd23f', '#6fdc8c', '#7ec8ff', '#ff9f1c', '#ff8fd0'];
@@ -975,7 +978,8 @@
       });
       flakes = Array.from({ length: Math.round(W * H / 260) }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 4 + Math.random() * 7, big: Math.random() < .2, p: Math.random() * 6 }));
     }
-    let flakes = [], sparks = [], hearts = [], shooting = null;
+    let flakes = [], sparks = [], hearts = [], shooting = null, rockets = [], bursts = [];
+    let endAt = Infinity, sleighAt = Infinity, nextFirework = Infinity, titleShown = false;
     layout();
     // walk in from whichever side is nearer their spot, one after another (Axel crawls, so he sets off first)
     const order = folk.map((f, i) => i).sort(() => Math.random() - .5);
@@ -1022,6 +1026,10 @@
       if (typing) { clearInterval(typing); typing = null; text.textContent = lines[line]; santaWave = false; later(next, 2600 + lines[line].length * 32); return; }
       if (++line < lines.length) return say();
       ended = true; bubble.classList.add('hidden'); santaWave = true;
+      endAt = (performance.now() - t0) / 1000;            // update() takes it from here: goodbye wave, sleigh, fireworks
+    }
+    function showTitle() {
+      titleShown = true;
       const r = cv.getBoundingClientRect(), treeTop = r.top + (gy - tree.length * T) * S;
       title.classList.remove('hidden');
       title.style.top = Math.max(topRoom(), Math.min(treeTop / 2 - title.offsetHeight / 2, treeTop - title.offsetHeight - 6)) + 'px';
@@ -1050,7 +1058,36 @@
       flakes.forEach(f => { f.y += f.v * dt; f.x += Math.sin(t + f.p) * 3 * dt; if (f.y > H) { f.y = -2; f.x = Math.random() * W; } });
       sparks = sparks.filter(p => (p.life -= dt) > 0); sparks.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 14 * dt; p.vx *= .985; });
       hearts = hearts.filter(h => (h.life -= dt) > 0); hearts.forEach(h => { h.y -= 7 * dt; h.x += Math.sin(t * 2 + h.p) * 4 * dt; });
-      if (talking && Math.random() < (ended ? 3 : 1.2) * dt) {   // little hearts float up from the family
+      if (t >= endAt + 1.4 && sleighAt === Infinity) {    // goodbye wave done: poof, into the sleigh and away
+        sleighAt = t; santaWave = false; nextFirework = t + .4; tune.chime();
+        for (let k = 0; k < 30; k++) { const a = Math.random() * 6.28, v = 6 + Math.random() * 16; sparks.push({ x: sx + 8, y: gy - 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .8 + Math.random() * .6, c: Math.random() < .5 ? '#ffd23f' : '#ffffff' }); }
+      }
+      if (sleighAt < Infinity) {
+        const k = (t - sleighAt) / 4.5;
+        if (k < 1) { const p = sleighPos(k); sparks.push({ x: p.x + 2, y: p.y + 9, vx: -4, vy: 2, life: .9, c: Math.random() < .5 ? '#ffd23f' : '#ffffff' }); }
+        if (!titleShown && t >= sleighAt + 3) showTitle();
+        if (!reduce && t >= nextFirework) {               // fireworks rise from behind the hills and burst in the sky
+          const pick = () => FIREWORK[Math.floor(Math.random() * FIREWORK.length)];
+          for (let j = Math.random() < .3 ? 2 : 1; j > 0; j--) {   // sometimes two at once
+            const ty = 8 + Math.random() * (gy * .45);
+            rockets.push({ x: W * (.1 + Math.random() * .8), y: gy - 4, ty, vy: -(gy - 4 - ty) / (.8 + Math.random() * .3), c: pick(), c2: pick() });
+          }
+          nextFirework = t + .5 + Math.random() * .7;
+        }
+      }
+      rockets = rockets.filter(r => {
+        r.y += r.vy * dt;
+        if (r.y > r.ty) return true;
+        const n = 40 + Math.floor(Math.random() * 16), sp = 18 + Math.random() * 12;
+        for (let k = 0; k < n; k++) {                     // outer ring, plus a smaller inner ring in a second colour
+          const a = k / n * 6.28 + Math.random() * .15, v = sp * (.8 + Math.random() * .25), inner = k % 3 === 0;
+          bursts.push({ x: r.x, y: r.y, vx: Math.cos(a) * v * (inner ? .5 : 1), vy: Math.sin(a) * v * (inner ? .5 : 1), life: 1.5 + Math.random() * .8, c: Math.random() < .15 ? '#ffffff' : inner ? r.c2 : r.c });
+        }
+        tune.twinkle();
+        return false;
+      });
+      bursts = bursts.filter(p => (p.life -= dt) > 0); bursts.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 8 * dt; p.vx *= .985; });
+      if (talking && !ended && Math.random() < 1.2 * dt) {   // little hearts float up from the family while Santa talks
         const f = folk[Math.floor(Math.random() * folk.length)];
         hearts.push({ x: f.x + 4, y: f.y - 18, life: 2.6, p: Math.random() * 6, c: Math.random() < .5 ? '#ff4d5e' : '#ff8fd0' });
       }
@@ -1061,6 +1098,11 @@
     function glow(x, y, r, col) {
       const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,216,138,0)');
       c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // the sleigh lifts off from where Santa stood and climbs away to the right, bobbing as it goes
+    function sleighPos(k) {
+      const e = k * k, x0 = sx - 4, y0 = gy - 12;
+      return { x: x0 + e * (W - x0 + 10), y: y0 - Math.sin(k * Math.PI / 2) * (y0 - 4) - Math.sin(k * 10) * 2 };
     }
     function px(x, y, w, h, col, a = 1) { c.globalAlpha = a; c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); c.globalAlpha = 1; }
     function draw(t) {
@@ -1083,6 +1125,8 @@
       }
       px(mx - 2, my - 1, 2, 2, '#e9dca9'); px(mx + 2, my + 2, 1, 1, '#e9dca9');
       if (shooting) { const k = 1 - shooting.life / .9; for (let j = 0; j < 8; j++) px(shooting.x - k * 60 + j, shooting.y + k * 22 - j * .37, 1, 1, '#ffffff', (1 - j / 8) * (1 - k)); }
+      rockets.forEach(r => { px(r.x, r.y, 1, 2, '#fff3c4'); px(r.x, r.y + 2, 1, 2, r.c, .5); });
+      bursts.forEach(p => { if (p.life > .4 || Math.random() < .6) px(p.x, p.y, 1, 1, p.c, Math.min(1, p.life)); });
       // far snowy hills, then the ground
       for (let x = 0; x < W; x++) {
         const h = 9 + Math.round(5 * Math.sin(x / 19) + 3 * Math.sin(x / 7 + 1));
@@ -1108,14 +1152,15 @@
       }
       c.drawImage(gifts[0], Math.round(cx - 1.5 * T - 12), gy - 8);
       c.drawImage(gifts[1], Math.round(cx + 1.5 * T + 1), gy - 8);
-      c.drawImage(santa[santaWave ? 1 + (Math.floor(t * 3.6) % 2) : ended ? 1 + (Math.floor(t * 2) % 2) : 0], sx, gy + 1 - 20);
+      if (sleighAt === Infinity) c.drawImage(santa[santaWave ? 1 + (Math.floor(t * 3.6) % 2) : 0], sx, gy + 1 - 20);
+      else if (t < sleighAt + 4.5) { const p = sleighPos((t - sleighAt) / 4.5); c.drawImage(sleigh, Math.round(p.x), Math.round(p.y)); }
       // the family, back row first
       [...folk].sort((a, b) => a.y - b.y).forEach(f => {
         const walking = !f.done && t >= f.delay;
         let fr = walking ? Math.floor(t * 4.5 + f.ph) % 2 : 0, hop = 0;
-        if (talking && f.done) {
+        if (talking && !ended && f.done) {               // wave and hop while Santa talks; at the end they just watch
           if (f.kid) hop = Math.sin(t * 5 + f.ph) > .7 ? 1 : 0;
-          else if (Math.sin(t * 1.3 + f.ph) > (ended ? -.3 : .2)) fr = 2 + (Math.floor(t * 3.4 + f.ph) % 2);
+          else if (Math.sin(t * 1.3 + f.ph) > .2) fr = 2 + (Math.floor(t * 3.4 + f.ph) % 2);
         }
         const img = (f.dir < 0 ? f.fm : f.f)[fr];
         c.drawImage(img, Math.round(f.x), f.y - CH - hop);
