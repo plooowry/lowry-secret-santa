@@ -1046,15 +1046,16 @@
         folk.forEach(f => { f.x = f.tx; f.done = true; });
         arrivedAt = t; lightAt = t + .8;
       }
-      if (lit < 1 && t >= lightAt) {
-        if (lit === 0) {                                  // the big moment: lights on, star bursts, chime
-          tune.chime();
+      if (lit < 1 && t >= lightAt) {                     // the big moment: lights climb the tree with a rising chime...
+        if (lit === 0) tune.chime();
+        lit = Math.min(1, (t - lightAt) / 1.8);
+        if (lit >= 1 && !reduce) {                        // ...and once they reach the top, the star bursts and shines
+          tune.twinkle(); tune.twinkle();
           const top = gy - tree.length * T;
           for (let k = 0; k < 46; k++) { const a = Math.random() * 6.28, v = 8 + Math.random() * 26; sparks.push({ x: cx, y: top + T, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 6, life: 1.2 + Math.random(), c: Math.random() < .6 ? '#ffd23f' : '#ffffff' }); }
         }
-        lit = Math.min(1, (t - lightAt) / 1.8);
       }
-      if (!talking && lit >= 1 && t >= lightAt + 2.6) { talking = true; next(); }
+      if (!talking && lit >= 1 && t >= lightAt + 3.6) { talking = true; next(); }
       flakes.forEach(f => { f.y += f.v * dt; f.x += Math.sin(t + f.p) * 3 * dt; if (f.y > H) { f.y = -2; f.x = Math.random() * W; } });
       sparks = sparks.filter(p => (p.life -= dt) > 0); sparks.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 14 * dt; p.vx *= .985; });
       hearts = hearts.filter(h => (h.life -= dt) > 0); hearts.forEach(h => { h.y -= 7 * dt; h.x += Math.sin(t * 2 + h.p) * 4 * dt; });
@@ -1141,7 +1142,7 @@
         let col = PAL[ch]; if (!col) return;
         const on = lit * tree.length > tree.length - 1 - y;
         if (ch === 'r' || ch === 'o') col = on ? LIGHTS[(x * 7 + y * 3 + Math.floor(t * 2.2)) % LIGHTS.length] : '#4a3346';
-        if (ch === 'y') col = on ? '#ffd23f' : '#7d6f3c';
+        if (ch === 'y') col = lit >= 1 ? '#ffd23f' : '#7d6f3c';
         px(tx0 + x * T, ty0 + y * T, T, T, col);
         if (on && (ch === 'r' || ch === 'o')) px(tx0 + x * T - 1, ty0 + y * T - 1, T + 2, T + 2, col, .25);
       }));
